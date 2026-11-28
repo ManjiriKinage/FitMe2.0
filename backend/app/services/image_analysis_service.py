@@ -1,4 +1,5 @@
 """AI-Powered Plate Scanner Service with Caching, Nutrition Matching, and Feedback."""
+import asyncio
 import base64
 import hashlib
 import json
@@ -31,18 +32,19 @@ from app.services.nutrition_engine.ai_fallback import (
 from app.services.user_learning import UserPreferenceLearningEngine
 from app.services.vision_usage_tracker import VisionUsageTracker
 from app.services.feedback_learning.diff_engine import FeedbackDiffEngine
+from app.services.visual_embedding_service import VisualEmbeddingService, SIMILARITY_MATCH_THRESHOLD
+from app.services.ir_service import IRService
 
 logger = logging.getLogger(__name__)
 
 # Analysis & Model Configuration
 ANALYSIS_VERSION = "v1"
 MODEL_PROVIDER = "google"
-MODEL_VERSION = "gemini-3.1-flash-lite"
+MODEL_VERSION = "gemini-flash-lite-latest"
 FALLBACK_VISION_MODELS = [
-    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
-    "gemini-3.6-flash",
 ]
 STORAGE_BUCKET = "food_images"
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10MB
@@ -165,11 +167,96 @@ class ImageAnalysisService:
                 .limit(1)
                 .execute()
             )
-            if res.data and len(res.data) > 0:
+            if isinstance(res.data, list) and len(res.data) > 0 and isinstance(res.data[0], dict):
                 logger.info(f"Exact duplicate image cache HIT for user {user_id} (hash: {image_hash[:10]})")
                 return res.data[0]
         except Exception as e:
             logger.warning(f"Could not check duplicate image cache: {e}")
+
+        return None
+
+    @staticmethod
+    def check_similar_image_cache(
+        client: Any,
+        user_id: str,
+        visual_embedding: List[float],
+        threshold: float = SIMILARITY_MATCH_THRESHOLD
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Queries whether the user has logged a visually similar food item (e.g. another photo of Chapati).
+        1. Calls Supabase RPC 'match_similar_food_images' using pgvector.
+        2. If RPC fails or is not yet configured, runs in-memory cosine similarity fallback on user recent scans.
+        """
+        if not client or not user_id or not visual_embedding:
+            return None
+
+        # 1. Primary: Try Supabase pgvector RPC function
+        try:
+            rpc_res = client.rpc(
+                "match_similar_food_images",
+                {
+                    "p_user_id": user_id,
+                    "query_embedding": visual_embedding,
+                    "match_threshold": threshold,
+                    "match_count": 1
+                }
+            ).execute()
+
+            if isinstance(rpc_res.data, list) and len(rpc_res.data) > 0 and isinstance(rpc_res.data[0], dict):
+                match = rpc_res.data[0]
+                logger.info(
+                    f"Visual similarity RPC HIT for user {user_id}: "
+                    f"matched '{match.get('label')}' with similarity {match.get('similarity', 0.0):.2f}"
+                )
+                return match
+        except Exception as rpc_err:
+            logger.debug(f"pgvector RPC call failed, trying in-memory fallback ({rpc_err})")
+
+        # 2. Resilient fallback: query recent completed scans for user and compute cosine similarity locally
+        try:
+            thirty_days_ago = datetime.fromtimestamp(
+                datetime.now(timezone.utc).timestamp() - (30 * 86400),
+                timezone.utc
+            ).isoformat()
+
+            res = (
+                client.table("food_images")
+                .select("*")
+                .eq("user_id", user_id)
+                .eq("analysis_status", "completed")
+                .gte("created_at", thirty_days_ago)
+                .order("created_at", desc=True)
+                .limit(20)
+                .execute()
+            )
+
+            if isinstance(res.data, list) and len(res.data) > 0:
+                best_match = None
+                best_sim = 0.0
+                for row in res.data:
+                    if not isinstance(row, dict):
+                        continue
+                    # Gated check: only match verified single-item dishes in fallback
+                    foods = row.get("detected_foods_json") or []
+                    is_single = row.get("is_single_item") is True or row.get("items_count") == 1 or len(foods) == 1
+                    if not is_single:
+                        continue
+                    stored_emb = row.get("image_embedding")
+                    if stored_emb and isinstance(stored_emb, list):
+                        sim = VisualEmbeddingService.cosine_similarity(visual_embedding, stored_emb)
+                        if sim >= threshold and sim > best_sim:
+                            best_sim = sim
+                            best_match = dict(row)
+                            best_match["similarity"] = best_sim
+
+                if best_match:
+                    logger.info(
+                        f"Visual similarity local fallback HIT for user {user_id}: "
+                        f"matched '{best_match.get('label')}' with similarity {best_sim:.2f}"
+                    )
+                    return best_match
+        except Exception as fallback_err:
+            logger.warning(f"Could not check visual similarity cache: {fallback_err}")
 
         return None
 
@@ -275,10 +362,14 @@ class ImageAnalysisService:
             "- Flatbreads: roti, chapati, phulka, paratha, puri, naan, bajra or jowar bhakri\n"
             "- Grains: cooked white rice, brown rice, jeera rice, biryani, khichdi, poha, upma\n"
             "- Dals and gravies: dal tadka, dal fry, toor dal, sambar, rasam, kadhi\n"
-            "- Curries and sabzis: paneer curry, chana masala, rajma, aloo gobi, bhindi masala, mixed vegetable sabzi\n"
+            "- Curries and sabzis: paneer curry, chana masala, rajma, aloo gobi, batata sabzi / potato curry, bhindi masala, mixed vegetable sabzi\n"
             "- South Indian: idli, dosa, uttapam, vada, medu vada\n"
             "- Proteins: paneer, eggs (boiled, bhurji, omelette), chicken curry, fish, mutton\n"
             "- Accompaniments & sides: kachumber/salad, curd, raita, chutney, papad, snacks (samosa, pakora), beverages\n\n"
+            "CRITICAL VISUAL RECOGNITION RULES:\n"
+            "- DISTINGUISH FLATBREADS FROM RICE: Flatbreads (roti, chapati, phulka, paratha) are thin, flat, circular discs of roasted wheat dough with toasted brown spots. Cooked rice is a loose mound or bowl of distinct individual grains. NEVER classify flatbreads as rice!\n"
+            "- COUNT FLATBREADS PRECISELY: Count the exact number of rotis/chapatis visible. If 1 roti is visible, set serving_quantity: 1, serving_unit: 'piece', estimated_weight_g: 35. If 2 rotis are visible, set serving_quantity: 2, serving_unit: 'piece', estimated_weight_g: 70.\n"
+            "- MULTI-ITEM PLATES: If a plate contains flatbreads AND a vegetable curry/sabzi (e.g., 2 rotis + batata sabzi or potato bhaji), output BOTH items as distinct entries in the 'foods' array!\n\n"
             "For each detected food item, provide:\n"
             "1. Canonical food name and common aliases.\n"
             "2. Category (flatbread | grain | lentil | curry | protein | dairy | salad | snack | beverage).\n"
@@ -344,7 +435,7 @@ class ImageAnalysisService:
         for model in FALLBACK_VISION_MODELS:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.GEMINI_API_KEY}"
             try:
-                async with AsyncClient(timeout=30.0) as client:
+                async with AsyncClient(timeout=12.0) as client:
                     resp = await client.post(url, json=payload)
                     if resp.status_code == 200:
                         resp_json = resp.json()
@@ -655,7 +746,7 @@ class ImageAnalysisService:
         food_id = None
         profile_id = None
         canonical_name = item.get("canonical_name", raw_name.title())
-        category = item.get("category", "general")
+        category = item.get("category") or "general"
         nutrition_source = "clinical_heuristic"
         assumptions = item.get("assumptions") or []
         uncertainty = item.get("uncertainty")
@@ -673,7 +764,7 @@ class ImageAnalysisService:
             food_id = str(food_row["id"])
             profile_id = str(prof_row["id"])
             canonical_name = food_row.get("canonical_name", canonical_name)
-            category = food_row.get("category", category)
+            category = food_row.get("category") or category or "general"
             nutrition_source = prof_row.get("source_type") or "nutrition_profile"
 
             # Basis calculation in Python
@@ -682,9 +773,9 @@ class ImageAnalysisService:
                 basis_g = 100.0
             factor = weight_g / basis_g
 
-            cals = round(float(prof_row.get("energy_kcal") or 0.0) * factor, 1)
+            cals = round(float(prof_row.get("energy_kcal") or prof_row.get("calories") or 0.0) * factor, 1)
             p = round(float(prof_row.get("protein_g") or 0.0) * factor, 1)
-            c = round(float(prof_row.get("carb_g") or 0.0) * factor, 1)
+            c = round(float(prof_row.get("carb_g") or prof_row.get("carbohydrates_g") or 0.0) * factor, 1)
             f = round(float(prof_row.get("fat_g") or 0.0) * factor, 1)
             fiber = round(float(prof_row.get("fiber_g")) * factor, 1) if prof_row.get("fiber_g") is not None else None
 
@@ -947,11 +1038,36 @@ class ImageAnalysisService:
         """
         start_time = time.time()
         image_bytes, valid_mime, ext, image_hash = cls.validate_image_data(image_base64, mime_type)
+        # Extract 128-dimensional L2-normalized visual feature embedding for food similarity search
+        visual_embedding = VisualEmbeddingService.extract_embedding(image_bytes)
 
-        # 2. Check exact duplicate cache (bypassed if force_refresh is requested)
+        # 2. Check exact duplicate cache (cryptographic SHA-256) & Gated pgvector similarity:
+        # Step 2a: Strict duplicate check via cryptographic SHA-256 (0ms, 0 tokens)
         cached_record = None
+        is_exact_dup = False
+        is_sim_match = False
+        match_sim_score = 1.0
+
         if not force_refresh:
             cached_record = cls.check_duplicate_image_cache(client, user_id, image_hash)
+            if cached_record:
+                is_exact_dup = True
+            else:
+                # Step 2b: Gated single-item visual vector similarity check (threshold >= 0.92)
+                # Only reuses past analysis if the logged dish was a verified single item.
+                # Multi-dish plates (e.g. 2 Roti + Curry) always bypass to Gemini Vision AI for piece-counting.
+                sim_record = cls.check_similar_image_cache(client, user_id, visual_embedding, threshold=0.92)
+                if sim_record:
+                    sim_foods = sim_record.get("detected_foods_json") or []
+                    is_single = (
+                        sim_record.get("is_single_item") is True
+                        or sim_record.get("items_count") == 1
+                        or len(sim_foods) == 1
+                    )
+                    if is_single and len(sim_foods) > 0:
+                        cached_record = sim_record
+                        is_sim_match = True
+                        match_sim_score = float(sim_record.get("similarity", 0.92))
         else:
             logger.info(f"Force refresh requested for user {user_id}. Bypassing image cache.")
 
@@ -998,6 +1114,12 @@ class ImageAnalysisService:
                 client=client
             )
 
+            savings_note = (
+                f"Saved ~{token_rec.get('tokens_saved', 480)} tokens by reusing exact duplicate analysis."
+                if is_exact_dup
+                else f"Saved ~{token_rec.get('tokens_saved', 480)} tokens via single-item visual vector similarity ({match_sim_score:.0%} match)."
+            )
+
             return MealImageAnalysisResponse(
                 image_id=str(cached_record.get("id", uuid.uuid4())),
                 image_hash=image_hash,
@@ -1018,11 +1140,13 @@ class ImageAnalysisService:
                 analysis_version=cached_record.get("analysis_version", ANALYSIS_VERSION),
                 processing_time_ms=elapsed_ms,
                 token_usage=token_rec,
-                cache_hit_savings=f"Saved ~{token_rec.get('tokens_saved', 480)} tokens by reusing exact duplicate analysis."
+                cache_hit_savings=savings_note,
+                visual_similarity_score=match_sim_score
             )
 
-        # 3. Upload to storage
-        storage_path, signed_url = cls.upload_image_to_storage(
+        # 3 & 4. Concurrently run private image upload and Gemini vision plate analysis
+        storage_task = asyncio.to_thread(
+            cls.upload_image_to_storage,
             client=client,
             user_id=user_id,
             image_bytes=image_bytes,
@@ -1030,20 +1154,26 @@ class ImageAnalysisService:
             image_hash=image_hash,
             ext=ext
         )
-
-        # 4. Vision detection with real token tracking
-        raw_detected_foods, overall_uncertainty, token_counts = await cls.analyze_plate_image(
+        vision_task = cls.analyze_plate_image(
             image_bytes=image_bytes,
             mime_type=valid_mime,
             image_hash=image_hash,
             meal_type=meal_type
         )
+        (storage_path, signed_url), (raw_detected_foods, overall_uncertainty, token_counts) = await asyncio.gather(
+            storage_task,
+            vision_task
+        )
 
-        # 5. Connect detected foods to Supabase food_catalog & nutrition_profiles (with AI fallback)
-        detected_items = []
-        for raw_food in raw_detected_foods:
-            calculated = await cls.match_and_calculate_item_nutrition(raw_food, client=client)
-            detected_items.append(calculated)
+        # 5. Connect detected foods to Supabase food_catalog & nutrition_profiles in parallel
+        if raw_detected_foods:
+            detected_items = await asyncio.gather(*[
+                cls.match_and_calculate_item_nutrition(raw_food, client=client)
+                for raw_food in raw_detected_foods
+            ])
+            detected_items = list(detected_items)
+        else:
+            detected_items = []
 
         detected_labels = [it.name for it in detected_items]
         tot_cals = round(sum(it.estimated_calories for it in detected_items), 1)
@@ -1068,6 +1198,9 @@ class ImageAnalysisService:
         # 6. Save image metadata in PostgreSQL
         image_id = str(uuid.uuid4())
         now_iso = datetime.now(timezone.utc).isoformat()
+        items_count = len(detected_items)
+        is_single_item = (items_count == 1)
+
         if client:
             db_record = {
                 "id": image_id,
@@ -1075,6 +1208,9 @@ class ImageAnalysisService:
                 "storage_path": storage_path,
                 "label": f"{meal_type.title()} Plate Scan",
                 "image_hash": image_hash,
+                "image_embedding": visual_embedding,
+                "is_single_item": is_single_item,
+                "items_count": items_count,
                 "analysis_status": "completed",
                 "detected_labels": detected_labels,
                 "detected_foods_json": [it.model_dump() for it in detected_items],
@@ -1105,6 +1241,9 @@ class ImageAnalysisService:
                         "storage_path": storage_path,
                         "label": f"{meal_type.title()} Plate Scan",
                         "image_hash": image_hash,
+                        "image_embedding": visual_embedding,
+                        "is_single_item": is_single_item,
+                        "items_count": items_count,
                         "analysis_status": "completed",
                         "model_version": MODEL_VERSION,
                         "token_usage_json": token_rec,
@@ -1170,12 +1309,17 @@ class ImageAnalysisService:
             )
 
             # 3. Update food_images status and consent
+            items_count = len(confirmed_items)
+            is_single_item = (items_count == 1)
+
             client.table("food_images").update({
                 "user_confirmed": True,
+                "is_single_item": is_single_item,
+                "items_count": items_count,
                 "allow_training_consent": allow_training_consent,
                 "training_eligible": allow_training_consent,
                 "correction_details_json": {
-                    "confirmed_count": len(confirmed_items),
+                    "confirmed_count": items_count,
                     "deleted_items": deleted_items,
                     "edited_count": sum(1 for it in confirmed_items if it.was_edited or it.was_added),
                     "delta_metrics": diff_result["delta_metrics"]
@@ -1267,4 +1411,126 @@ class ImageAnalysisService:
         except Exception as e:
             logger.error(f"Failed to delete food image {image_id}: {e}")
             return False
+
+    @classmethod
+    async def recalculate_item_async(
+        cls,
+        food_name: str,
+        quantity: float,
+        unit: str,
+        preparation: Optional[str] = None,
+        weight_g: Optional[float] = None,
+        user_id: Optional[str] = None,
+        client: Optional[Any] = None
+    ) -> RecalculateItemResponse:
+        """
+        Tiered nutrition recalculation when user changes food name, portions, or units in MealScannerModal:
+        - Tier 1: Check user's past logs & favorites using IRService (0 tokens, personalized)
+        - Tier 2: Check local & Supabase food catalog using nutrition_engine (0 tokens)
+        - Tier 3: Call Gemini NLP text model (estimate_food_calories) for novel dishes
+        """
+        clean_name = food_name.strip()
+        safe_qty = max(0.01, float(quantity))
+        safe_unit = unit.strip() or "serving"
+
+        # Tier 1: Search user past food logs using IR Service
+        if client and user_id:
+            try:
+                past_res = (
+                    client.table("food_logs")
+                    .select("food_name, quantity, unit, estimated_calories, protein_g, carbohydrates_g, fat_g, food_id, profile_id")
+                    .eq("user_id", user_id)
+                    .order("created_at", desc=True)
+                    .limit(50)
+                    .execute()
+                )
+                if past_res.data and isinstance(past_res.data, list):
+                    best_past = IRService.find_best_match_in_logs(clean_name, past_res.data, threshold=0.65)
+                    if best_past:
+                        past_qty = max(0.01, float(best_past.get("quantity") or 1.0))
+                        scale = safe_qty / past_qty
+                        matched_cals = round(float(best_past.get("estimated_calories") or 0.0) * scale, 1)
+                        matched_p = round(float(best_past.get("protein_g") or 0.0) * scale, 1)
+                        matched_c = round(float(best_past.get("carbohydrates_g") or 0.0) * scale, 1)
+                        matched_f = round(float(best_past.get("fat_g") or 0.0) * scale, 1)
+                        resolved_weight = weight_g if weight_g and weight_g > 0 else round(70.0 * safe_qty, 1)
+
+                        return RecalculateItemResponse(
+                            food_name=clean_name,
+                            quantity=safe_qty,
+                            unit=safe_unit,
+                            weight_g=resolved_weight,
+                            estimated_calories=matched_cals,
+                            protein_g=matched_p,
+                            carbohydrates_g=matched_c,
+                            fat_g=matched_f,
+                            nutrition_source="user_history_ir",
+                            food_id=best_past.get("food_id"),
+                            profile_id=best_past.get("profile_id")
+                        )
+            except Exception as e:
+                logger.debug(f"Tier 1 IR user history search failed: {e}")
+
+        # Tier 2: Check food catalog via nutrition_engine
+        try:
+            detected_candidate = {
+                "name": clean_name,
+                "category": "general",
+                "preparation": preparation,
+                "estimated_weight_g": weight_g,
+                "serving_description": f"{safe_qty} {safe_unit}",
+                "serving_quantity": safe_qty,
+                "serving_unit": safe_unit
+            }
+            matched_item = await cls.match_and_calculate_item_nutrition(detected_candidate, client=client)
+            if matched_item and matched_item.nutrition_source != "unmatched_fallback" and matched_item.estimated_calories > 0:
+                return RecalculateItemResponse(
+                    food_name=clean_name,
+                    quantity=safe_qty,
+                    unit=safe_unit,
+                    weight_g=matched_item.estimated_weight_g,
+                    estimated_calories=matched_item.estimated_calories,
+                    protein_g=matched_item.protein_g,
+                    carbohydrates_g=matched_item.carbohydrates_g,
+                    fat_g=matched_item.fat_g,
+                    nutrition_source=matched_item.nutrition_source or "catalog",
+                    food_id=matched_item.food_id,
+                    profile_id=matched_item.profile_id
+                )
+        except Exception as e:
+            logger.debug(f"Tier 2 catalog search failed: {e}")
+
+        # Tier 3: Call Gemini NLP text estimate
+        try:
+            from app.services.food_ai import estimate_food_calories
+            query_str = f"{safe_qty} {safe_unit} of {clean_name}"
+            ai_est = await estimate_food_calories(query_str)
+            if ai_est:
+                return RecalculateItemResponse(
+                    food_name=clean_name,
+                    quantity=safe_qty,
+                    unit=safe_unit,
+                    weight_g=weight_g or round(70.0 * safe_qty, 1),
+                    estimated_calories=round(float(ai_est.estimated_calories), 1),
+                    protein_g=round(float(ai_est.protein_g), 1),
+                    carbohydrates_g=round(float(ai_est.carbohydrates_g), 1),
+                    fat_g=round(float(ai_est.fat_g), 1),
+                    nutrition_source="gemini_text_nlp"
+                )
+        except Exception as e:
+            logger.warning(f"Tier 3 Gemini NLP estimation failed: {e}")
+
+        # Final heuristic fallback
+        base_cals = round(150.0 * safe_qty, 1)
+        return RecalculateItemResponse(
+            food_name=clean_name,
+            quantity=safe_qty,
+            unit=safe_unit,
+            weight_g=weight_g or round(70.0 * safe_qty, 1),
+            estimated_calories=base_cals,
+            protein_g=round(3.0 * safe_qty, 1),
+            carbohydrates_g=round(25.0 * safe_qty, 1),
+            fat_g=round(2.0 * safe_qty, 1),
+            nutrition_source="heuristic_fallback"
+        )
 

@@ -99,10 +99,10 @@ async def estimate_food_calories(query: str) -> AIEstimateResponse:
 
     # Try Gemini API via REST with official active model fallback
     models_to_try = [
-        "gemini-3.1-flash-lite",
+        "gemini-flash-lite-latest",
         "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
         "gemini-3-flash-preview",
-        "gemini-3.6-flash",
     ]
     
     payload = {
@@ -122,7 +122,7 @@ async def estimate_food_calories(query: str) -> AIEstimateResponse:
     for model_name in models_to_try:
         api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=5.0) as client:
                 resp = await client.post(api_url, json=payload)
                 if resp.status_code == 200:
                     data = resp.json()

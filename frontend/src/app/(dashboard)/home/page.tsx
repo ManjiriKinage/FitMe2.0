@@ -76,12 +76,13 @@ export default function DashboardHomePage() {
   const todayStr = getTodayStr();
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
 
-  // Initialize with cached data for instant 0ms render
-  const [profile, setProfile] = useState<UserProfile | null>(() => getCachedProfile());
-  const [dashboard, setDashboard] = useState<DashboardSummary | null>(() => getCachedDashboard(todayStr));
+  // Mounted guard to ensure 100% hydration match between SSR and client
+  const [mounted, setMounted] = useState<boolean>(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [exerciseLogs, setExerciseLogs] = useState<any[]>([]);
   const [exercisePrefs, setExercisePrefs] = useState<any>(null);
-  const [loading, setLoading] = useState<boolean>(() => !getCachedDashboard(todayStr));
+  const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   // Search filter query
@@ -203,6 +204,12 @@ export default function DashboardHomePage() {
   }, [router, selectedDate]);
 
   useEffect(() => {
+    setMounted(true);
+    const cachedProf = getCachedProfile();
+    if (cachedProf) {
+      setProfile(cachedProf);
+    }
+
     const cached = getCachedDashboard(selectedDate);
     if (cached) {
       setDashboard(cached);
@@ -250,7 +257,7 @@ export default function DashboardHomePage() {
     }
   };
 
-  if (loading) {
+  if (!mounted || loading) {
     return (
       <div className="min-h-screen bg-[#faf9f6] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">

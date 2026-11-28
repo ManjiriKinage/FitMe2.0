@@ -92,17 +92,22 @@ async def recalculate_item_nutrition(
     user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
-    Instant local nutrition recalculation when user changes portions or units.
-    Does not call AI or external APIs.
+    Tiered nutrition recalculation when user changes food name, portions, or units.
+    Checks:
+    1. User's past logs & favorites with IR tokenization & stemming (0 tokens).
+    2. Local & Supabase food catalog (0 tokens).
+    3. Gemini NLP text model if new uncataloged dish.
     """
     client = get_supabase_admin_client(user) or get_supabase_anon_client()
+    user_id = str(user.get("id")) if user else None
     try:
-        return ImageAnalysisService.recalculate_item(
+        return await ImageAnalysisService.recalculate_item_async(
             food_name=payload.food_name,
             quantity=payload.quantity,
             unit=payload.unit,
             preparation=payload.preparation,
             weight_g=payload.weight_g,
+            user_id=user_id,
             client=client
         )
     except Exception as exc:

@@ -140,6 +140,8 @@ export default function MealScannerModal({
   const [allowTrainingConsent, setAllowTrainingConsent] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [recalculatingIds, setRecalculatingIds] = useState<Record<string, boolean>>({});
+  const debounceTimersRef = useRef<Record<string, NodeJS.Timeout>>({});
 
   // Hidden file inputs
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +165,7 @@ export default function MealScannerModal({
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const MAX_DIM = 1280;
+        const MAX_DIM = 800;
         let { width, height } = img;
 
         if (width > MAX_DIM || height > MAX_DIM) {
@@ -189,10 +191,10 @@ export default function MealScannerModal({
         ctx.drawImage(img, 0, 0, width, height);
 
         let mime = "image/webp";
-        let dataUrl = canvas.toDataURL(mime, 0.85);
+        let dataUrl = canvas.toDataURL(mime, 0.80);
         if (!dataUrl.startsWith("data:image/webp")) {
           mime = "image/jpeg";
-          dataUrl = canvas.toDataURL(mime, 0.85);
+          dataUrl = canvas.toDataURL(mime, 0.80);
         }
 
         const base64Data = dataUrl.split(",")[1];
@@ -296,7 +298,7 @@ export default function MealScannerModal({
     }
   };
 
-  // 3. Portion & Field Modification with Zero-AI Local Recalculation
+  // 3. Portion & Field Modification with Interactive Recalculation (Logs -> Catalog -> Gemini Text)
   const handleItemFieldChange = (
     id: string,
     field: "food_name" | "quantity" | "unit" | "estimated_weight_g" | "preparation",
@@ -335,19 +337,63 @@ export default function MealScannerModal({
       prev.map((it) =>
         it.id === id
           ? {
-              ...it,
-              [field]: value,
-              quantity: updatedQuantity,
-              estimated_weight_g: updatedWeight,
-              estimated_calories: updatedCalories,
-              protein_g: updatedProtein,
-              carbohydrates_g: updatedCarbs,
-              fat_g: updatedFat,
-              was_edited: true,
-            }
+            ...it,
+            [field]: value,
+            quantity: updatedQuantity,
+            estimated_weight_g: updatedWeight,
+            estimated_calories: updatedCalories,
+            protein_g: updatedProtein,
+            carbohydrates_g: updatedCarbs,
+            fat_g: updatedFat,
+            was_edited: true,
+          }
           : it
       )
     );
+
+    // If user edited the food name, trigger debounced intelligent recalculation:
+    // Checks: User past logs with IR -> Local Indian catalog -> Gemini Text model
+    if (field === "food_name") {
+      const newFoodName = String(value).trim();
+      if (debounceTimersRef.current[id]) {
+        clearTimeout(debounceTimersRef.current[id]);
+      }
+
+      if (newFoodName.length >= 2) {
+        debounceTimersRef.current[id] = setTimeout(async () => {
+          setRecalculatingIds((prev) => ({ ...prev, [id]: true }));
+          try {
+            const res = await api.recalculateItem({
+              food_name: newFoodName,
+              quantity: updatedQuantity,
+              unit: targetItem.unit,
+              preparation: targetItem.preparation,
+              weight_g: updatedWeight,
+            });
+
+            setItems((prev) =>
+              prev.map((it) =>
+                it.id === id
+                  ? {
+                    ...it,
+                    estimated_calories: res.estimated_calories,
+                    protein_g: res.protein_g,
+                    carbohydrates_g: res.carbohydrates_g,
+                    fat_g: res.fat_g,
+                    estimated_weight_g: res.weight_g || it.estimated_weight_g,
+                    was_edited: true,
+                  }
+                  : it
+              )
+            );
+          } catch (err) {
+            console.warn("Failed to recalculate nutrition for updated dish:", err);
+          } finally {
+            setRecalculatingIds((prev) => ({ ...prev, [id]: false }));
+          }
+        }, 400);
+      }
+    }
   };
 
   const handleRemoveItem = (id: string) => {
@@ -552,11 +598,10 @@ export default function MealScannerModal({
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setMealType(opt.key)}
-                        className={`flex-1 text-center py-3 px-2 rounded-[14px] border text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${
-                          isSelected
-                            ? "bg-[#22332d] text-white border-[#22332d]"
-                            : "bg-white text-[#22332d] border-[#dfe6e1] hover:bg-[#faf9f6]"
-                        }`}
+                        className={`flex-1 text-center py-3 px-2 rounded-[14px] border text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${isSelected
+                          ? "bg-[#22332d] text-white border-[#22332d]"
+                          : "bg-white text-[#22332d] border-[#dfe6e1] hover:bg-[#faf9f6]"
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -574,11 +619,10 @@ export default function MealScannerModal({
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
-                  className={`border-2 border-dashed rounded-[24px] p-8 text-center transition-all bg-[#faf9f6] flex flex-col items-center justify-center min-h-[260px] ${
-                    isDragging
-                      ? "border-[#7c9a7e] bg-[#eaf1ec]/40"
-                      : "border-[#dfe6e1] hover:border-[#7c9a7e]"
-                  }`}
+                  className={`border-2 border-dashed rounded-[24px] p-8 text-center transition-all bg-[#faf9f6] flex flex-col items-center justify-center min-h-[260px] ${isDragging
+                    ? "border-[#7c9a7e] bg-[#eaf1ec]/40"
+                    : "border-[#dfe6e1] hover:border-[#7c9a7e]"
+                    }`}
                 >
                   <div className="w-14 h-14 rounded-full bg-white border border-[#dfe6e1] flex items-center justify-center text-[#7c9a7e] shadow-sm mb-3">
                     <Camera className="w-7 h-7" />
@@ -693,11 +737,10 @@ export default function MealScannerModal({
                       role="radio"
                       aria-checked={isSelected}
                       onClick={() => setMealType(opt.key)}
-                      className={`flex-1 text-center py-2.5 px-2 rounded-[14px] border text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${
-                        isSelected
-                          ? "bg-[#22332d] text-white border-[#22332d]"
-                          : "bg-white text-[#22332d] border-[#dfe6e1] hover:bg-[#faf9f6]"
-                      }`}
+                      className={`flex-1 text-center py-2.5 px-2 rounded-[14px] border text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${isSelected
+                        ? "bg-[#22332d] text-white border-[#22332d]"
+                        : "bg-white text-[#22332d] border-[#dfe6e1] hover:bg-[#faf9f6]"
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -761,8 +804,15 @@ export default function MealScannerModal({
                         }
                         className="flex-1 h-10 px-3.5 rounded-[12px] border border-[#dfe6e1] bg-white text-[15px] font-semibold text-[#22332d] focus:border-[#7c9a7e] outline-none"
                       />
-                      <span className="rounded-full bg-[#eaf1ec] px-3 py-1.5 text-xs font-semibold text-[#22332d] flex-shrink-0">
-                        {Math.round(item.estimated_calories)} kcal
+                      <span className="rounded-full bg-[#eaf1ec] px-3 py-1.5 text-xs font-semibold text-[#22332d] flex-shrink-0 flex items-center gap-1.5 min-w-[72px] justify-center">
+                        {recalculatingIds[item.id] ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-[#7c9a7e]" />
+                            <span className="text-[11px] text-[#5b6b64]">Recalculating...</span>
+                          </>
+                        ) : (
+                          <span>{Math.round(item.estimated_calories)} kcal</span>
+                        )}
                       </span>
                       <button
                         type="button"

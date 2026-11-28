@@ -367,18 +367,38 @@ async def test_instant_local_nutrition_recalculation_uses_zero_ai():
     profile_data = {
         "id": str(uuid.uuid4()),
         "canonical_name": "Paneer Tikka",
+        "normalized_name": "paneer tikka",
         "basis_weight_g": 100.0,
         "calories": 250.0,
         "protein_g": 18.0,
         "carbohydrates_g": 6.0,
         "fat_g": 17.0,
         "fiber_g": 2.0,
+        "nutrition_profiles": [
+            {
+                "id": str(uuid.uuid4()),
+                "preparation_method": "cooked",
+                "calories": 250.0,
+                "protein_g": 18.0,
+                "carbohydrates_g": 6.0,
+                "fat_g": 17.0,
+                "fiber_g": 2.0,
+                "basis_weight_g": 100.0,
+                "energy_kcal_per_100g": 250.0,
+                "protein_g_per_100g": 18.0,
+                "carbohydrates_g_per_100g": 6.0,
+                "fat_g_per_100g": 17.0,
+                "validation_status": "verified"
+            }
+        ]
     }
 
     query_mock = MagicMock()
     query_mock.execute.return_value = MagicMock(data=[profile_data])
     catalog_table.select.return_value = query_mock
     query_mock.eq.return_value = query_mock
+    query_mock.or_.return_value = query_mock
+    query_mock.order.return_value = query_mock
     query_mock.limit.return_value = query_mock
 
     # Recalculate for 200g (double the portion)

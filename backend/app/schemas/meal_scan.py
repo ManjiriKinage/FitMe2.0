@@ -79,6 +79,7 @@ class MealImageAnalysisResponse(BaseModel):
     processing_time_ms: Optional[float] = None
     token_usage: Optional[Dict[str, Any]] = None
     cache_hit_savings: Optional[str] = None
+    visual_similarity_score: Optional[float] = Field(default=None, description="Cosine similarity score for visual match (0.0 to 1.0)")
 
 class ConfirmedFoodItem(BaseModel):
     food_name: str = Field(..., min_length=1)
