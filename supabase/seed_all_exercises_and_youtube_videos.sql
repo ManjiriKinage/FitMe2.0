@@ -104,7 +104,7 @@ INSERT INTO public.exercises (
     ARRAY['Overarching lower back, pushing off toes.'],
     'Smaller hip raises with pillow under pelvis.',
     'Single-leg glute bridges.',
-    ARRAY['back'], 3, 12, 360
+    ARRAY[]::text[], 3, 12, 360
 ),
 -- 10. Wall Sit (Home/Strength/Beginner)
 (
@@ -205,6 +205,26 @@ INSERT INTO public.exercises (
     'Lower incline to 3-5%.',
     'Increase incline to 12-15%.',
     ARRAY['knee', 'heart'], 1, 1, 1200
+),
+-- 20. Gentle Medical-Safe Walk (Home/Cardio/Beginner - Heart & BP Safe)
+(
+    'easy-walk', 'Gentle Medical-Safe Walk', 'cardio', 'home', 'none', 'beginner', 3.3,
+    ARRAY['legs', 'cardiovascular'],
+    ARRAY['Maintain upright posture with relaxed shoulders.', 'Walk at a calm, comfortable pace where breathing remains conversational.', 'Take rest breaks whenever you feel slight fatigue.', 'Stay hydrated.'],
+    ARRAY['Pushing through shortness of breath or dizziness.'],
+    'Sit and rest for 1 minute every 5 minutes.',
+    'Gradually extend walking time while keeping the pace light and relaxed.',
+    ARRAY[]::text[], 1, 1, 1800
+),
+-- 21. Cool-Down Walk (Home/Cardio/Beginner)
+(
+    'cool-down-walk', 'Cool-down Walk', 'cardio', 'home', 'none', 'beginner', 3.0,
+    ARRAY['legs', 'calves'],
+    ARRAY['Walk gently around the room or march in place with soft arms.', 'Take deep, slow breaths in through nose and out through mouth.', 'Let heart rate gradually settle back to resting state.'],
+    ARRAY['Stopping abruptly after vigorous movement.'],
+    'Gentle seated leg extensions and arm swings.',
+    'Light dynamic stretching flow.',
+    ARRAY[]::text[], 1, 1, 360
 )
 ON CONFLICT (slug) DO UPDATE SET
     name = EXCLUDED.name,
@@ -234,25 +254,27 @@ BEGIN
             v.channel,
             v.license
         FROM (VALUES
-            ('brisk-walk', 'y85kGg29Qrg', 0, 60, 'Cleveland Clinic', 'Standard YouTube License'),
+            ('brisk-walk', 'njeZ29umqVE', 0, 60, 'Walk at Home', 'Standard YouTube License'),
+            ('easy-walk', 'njeZ29umqVE', 0, 60, 'Walk at Home', 'Standard YouTube License'),
+            ('cool-down-walk', 'njeZ29umqVE', 0, 60, 'Walk at Home', 'Standard YouTube License'),
             ('jogging', '_kGESn8ArrU', 10, 75, 'Global Triathlon Network', 'Standard YouTube License'),
-            ('cycling', 'VfVsmY1xL3g', 10, 70, 'Global Cycling Network', 'Standard YouTube License'),
-            ('home-circuit', 'gC_L9qAHVJ8', 15, 90, 'Bowflex', 'Standard YouTube License'),
-            ('bodyweight-squat', 'aclHkVaku9U', 0, 45, 'Rehab Hero', 'Standard YouTube License'),
-            ('step-jacks', '1f_uXgK6R2w', 0, 40, 'HASfit', 'Standard YouTube License'),
-            ('knee-push-up', 'WpHvU_8V2rY', 0, 60, 'Hybrid Calisthenics', 'Standard YouTube License'),
-            ('forearm-plank', 'pSHjTRCQxIw', 5, 45, 'Bowflex', 'Standard YouTube License'),
-            ('glute-bridge', 'wPM8icPu6H8', 0, 50, 'Bowflex', 'Standard YouTube License'),
-            ('wall-sit', 'y-wV4Venusw', 0, 45, 'Bowflex', 'Standard YouTube License'),
+            ('cycling', 'o5HWRdoQoGs', 0, 60, 'Global Triathlon Network', 'Standard YouTube License'),
+            ('home-circuit', 'gC_L9qAHVJ8', 15, 90, 'Body Project', 'Standard YouTube License'),
+            ('bodyweight-squat', 'aclHkVaku9U', 0, 45, 'BowFlex', 'Standard YouTube License'),
+            ('step-jacks', 'p75NmUtH9so', 0, 40, 'Leap Fitness', 'Standard YouTube License'),
+            ('knee-push-up', 'N6QpUib22eU', 0, 60, 'Joanna Soh', 'Standard YouTube License'),
+            ('forearm-plank', 'pSHjTRCQxIw', 5, 45, 'ScottHermanFitness', 'Standard YouTube License'),
+            ('glute-bridge', 'wPM8icPu6H8', 0, 50, 'Well+Good', 'Standard YouTube License'),
+            ('wall-sit', 'y-wV4Venusw', 0, 45, 'ScottHermanFitness', 'Standard YouTube License'),
             ('yoga-flow', 'v7AYKMP6rOE', 15, 90, 'Yoga With Adriene', 'Standard YouTube License'),
-            ('stair-climbing', 'xG_i1_hH-78', 0, 60, 'LIVESTRONG', 'Standard YouTube License'),
-            ('bird-dog', 'wiFNA3sqjCA', 0, 45, 'Rehab Hero', 'Standard YouTube License'),
-            ('dead-bug', 'g_BYB0R-44A', 0, 45, 'Rehab Hero', 'Standard YouTube License'),
-            ('standard-push-up', 'IODxDxX7oi4', 0, 60, 'Hybrid Calisthenics', 'Standard YouTube License'),
-            ('jump-squat', 'CVaEhXotL7M', 0, 40, 'Bowflex', 'Standard YouTube License'),
-            ('lat-pulldown', 'CAwf7n6Luuc', 0, 45, 'Rehab Hero', 'Standard YouTube License'),
-            ('seated-cable-row', 'GZbfZ033f74', 0, 45, 'Bowflex', 'Standard YouTube License'),
-            ('treadmill-incline-walk', '8i3VsdDC0bw', 10, 60, 'Bowflex', 'Standard YouTube License')
+            ('stair-climbing', 'gzj4980UvzY', 0, 60, 'Rehab and Revive', 'Standard YouTube License'),
+            ('bird-dog', 'wiFNA3sqjCA', 0, 45, 'Howcast', 'Standard YouTube License'),
+            ('dead-bug', '4XLEnwUr1d8', 0, 45, 'Bodybuilding.com', 'Standard YouTube License'),
+            ('standard-push-up', 'IODxDxX7oi4', 0, 60, 'Calisthenicmovement', 'Standard YouTube License'),
+            ('jump-squat', 'CVaEhXotL7M', 0, 40, 'FitnessBlender', 'Standard YouTube License'),
+            ('lat-pulldown', 'CAwf7n6Luuc', 0, 45, 'ScottHermanFitness', 'Standard YouTube License'),
+            ('seated-cable-row', 'GZbfZ033f74', 0, 45, 'ScottHermanFitness', 'Standard YouTube License'),
+            ('treadmill-incline-walk', 'Jx0iwaVZsdA', 0, 60, 'Sunny Health & Fitness', 'Standard YouTube License')
         ) AS v(slug, youtube_id, start_sec, end_sec, channel, license)
         JOIN public.exercises e ON e.slug = v.slug
     LOOP

@@ -217,10 +217,33 @@ const DEFAULT_FALLBACK_EXERCISES: Exercise[] = [
     mistakes: ["Overarching lower back, pushing off toes."],
     easier: "Perform smaller hip lifts with a pillow under pelvis.",
     harder: "Perform single-leg glute bridges or add a resistance loop.",
-    avoid_tags: ["back"],
+    avoid_tags: [],
     default_sets: 3,
     default_reps: 12,
     default_seconds: 360,
+  },
+  {
+    slug: "easy-walk",
+    name: "Gentle medical-safe walk",
+    category: "cardio",
+    place: "home",
+    equipment: "none",
+    level: "beginner",
+    met: 3.3,
+    muscles: ["legs", "cardiovascular"],
+    steps: [
+      "Maintain a relaxed, upright posture with eyes looking gently ahead.",
+      "Walk at a calm, comfortable pace where breathing remains completely conversational.",
+      "Take rest breaks whenever you feel slight fatigue.",
+      "Stay hydrated and avoid sudden accelerations.",
+    ],
+    mistakes: ["Pushing through shortness of breath or dizziness."],
+    easier: "Sit and rest for 1 minute every 5 minutes.",
+    harder: "Gradually extend walking time while keeping the pace light and relaxed.",
+    avoid_tags: [],
+    default_sets: 1,
+    default_reps: 1,
+    default_seconds: 1800,
   },
   {
     slug: "wall-sit",
@@ -1022,6 +1045,14 @@ export default function ExercisePage() {
                       </>
                     )}
                   </p>
+
+                  {/* Condition Safety Note */}
+                  {planResult.medicalNote && (
+                    <div className="flex items-start gap-2.5 p-3 rounded-[14px] bg-[#fef9e5] border border-[#f5ebbf] text-[12px] text-[#946c00] leading-relaxed">
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#946c00]" />
+                      <span>{planResult.medicalNote}</span>
+                    </div>
+                  )}
 
                   {/* Move Items List */}
                   <div className="flex flex-col divide-y divide-[#eef1ee]">

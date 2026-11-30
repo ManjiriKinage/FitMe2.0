@@ -275,6 +275,10 @@ export function recommendWorkout(params: {
   } else if (timeMinutes >= 60) {
     targetMoveCount = 5;
   }
+  // Adjust target count if filtered pool has fewer unique movements to avoid forced duplicates
+  if (pool.length > 0 && pool.length < targetMoveCount) {
+    targetMoveCount = Math.max(1, pool.length);
+  }
 
   const userGoal = (answers.goal || "burn").toLowerCase();
   const selectedMoves: Exercise[] = [];
@@ -377,12 +381,22 @@ export function recommendWorkout(params: {
     }
   }
 
+  let conditionNote: string | undefined = undefined;
+  if (normalizedAvoid.has("knee") && normalizedAvoid.has("back")) {
+    conditionNote = "Joint & spine protective plan: high-impact jumps, squats, and lumbar flexion excluded; core and glute stabilizers prioritized.";
+  } else if (normalizedAvoid.has("knee")) {
+    conditionNote = "Knee-safe plan: deep squats, jumps, and high-impact lower-body movements excluded.";
+  } else if (normalizedAvoid.has("back")) {
+    conditionNote = "Spine-safe plan: lower back strain movements excluded; pelvic and core stabilizers prioritized.";
+  }
+
   return {
     items: planItems,
     totalMinutes: timeMinutes,
     estimatedKcal: totalEstimatedKcal,
     coveredExcessPercent,
-    extraSuggestion
+    extraSuggestion,
+    medicalNote: conditionNote
   };
 }
 

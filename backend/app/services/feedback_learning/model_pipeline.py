@@ -16,10 +16,18 @@ import threading
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, timezone
 
-import torch
-import torch.nn as nn
-import torch.optim as optim
-from torchvision import models
+try:
+    import torch
+    import torch.nn as nn
+    import torch.optim as optim
+    from torchvision import models
+    TORCH_AVAILABLE = True
+except ImportError:
+    torch = None
+    nn = None
+    optim = None
+    models = None
+    TORCH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +60,17 @@ MODEL_CHECKPOINT_DIR = os.path.join(
 )
 
 
-class FitMeFoodPlateModel(nn.Module):
+_ModuleBase = nn.Module if TORCH_AVAILABLE and nn else object
+
+
+class FitMeFoodPlateModel(_ModuleBase):
     """
     Multitask Food Plate Recognition & Portion Regression Network
     built on a pretrained MobileNetV3 backbone.
     """
     def __init__(self, num_classes: int = len(FITME_FOOD_CLASSES), pretrained: bool = False):
+        if not TORCH_AVAILABLE:
+            raise RuntimeError("PyTorch is not installed in this environment.")
         super().__init__()
         self.num_classes = num_classes
 
@@ -91,7 +104,7 @@ class FitMeFoodPlateModel(nn.Module):
             nn.ReLU(),  # Portions are non-negative
         )
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, x: Any) -> Tuple[Any, Any]:
         features = self.backbone(x)
         class_logits = self.classifier_head(features)
         portion_preds = self.portion_head(features)
