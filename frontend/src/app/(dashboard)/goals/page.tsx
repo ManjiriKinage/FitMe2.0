@@ -13,7 +13,7 @@ import {
 } from "@/types";
 import Navbar from "@/components/Navbar";
 import { calculateDailyTarget, Pace } from "@/lib/nutrition";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 
 export default function GoalsPage() {
   const router = useRouter();
@@ -325,6 +325,277 @@ export default function GoalsPage() {
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 max-w-[1100px] flex flex-col p-0 sm:py-2 mx-auto w-full">
+        {/* ---------------- MOBILE VIEW (Matches MGoals.dc.html - md:hidden) ---------------- */}
+        <div className="md:hidden flex flex-col gap-3 pb-28">
+          {/* Header Row */}
+          <div className="flex items-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="w-11 h-11 rounded-full border border-[#e3e9e5] bg-white flex items-center justify-center text-[#22332d] shadow-sm active:scale-95 transition-transform"
+              aria-label="Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <h1 className="text-[24px] font-bold text-[#22332d] leading-tight">Set up goals</h1>
+          </div>
+          <p className="text-[13px] text-[#5b6b64]">
+            We recalculate your daily target. Past logs stay unchanged.
+          </p>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-[14px] bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div
+              role="status"
+              className="p-3.5 rounded-[14px] bg-[#eaf4fd] border border-[#cfe5f7] text-[#22332d] text-xs flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#7c9a7e] flex-shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/home")}
+                className="font-semibold text-[#22332d] underline hover:text-[#7c9a7e] flex-shrink-0 ml-2"
+              >
+                Go to Dashboard &rarr;
+              </button>
+            </div>
+          )}
+
+          {/* Card 1: Body */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <b className="text-[16px] font-semibold text-[#22332d]">Body</b>
+            <div className="grid grid-cols-2 gap-2.5 mt-2">
+              <label className="text-[13px] font-semibold text-[#22332d] block">
+                Weight (kg)
+                <input
+                  type="number"
+                  step="0.5"
+                  min="20"
+                  max="300"
+                  value={weightStr}
+                  onChange={(e) => setWeightStr(e.target.value)}
+                  className="w-full h-12 mt-1 px-3.5 border border-[#dfe6e1] rounded-[14px] font-medium text-[15px] text-[#22332d] bg-white focus:outline-none focus:border-[#7c9a7e]"
+                />
+              </label>
+              <label className="text-[13px] font-semibold text-[#22332d] block">
+                Height (cm)
+                <input
+                  type="number"
+                  step="1"
+                  min="50"
+                  max="250"
+                  value={heightStr}
+                  onChange={(e) => setHeightStr(e.target.value)}
+                  className="w-full h-12 mt-1 px-3.5 border border-[#dfe6e1] rounded-[14px] font-medium text-[15px] text-[#22332d] bg-white focus:outline-none focus:border-[#7c9a7e]"
+                />
+              </label>
+              <label className="text-[13px] font-semibold text-[#22332d] block">
+                Age
+                <input
+                  type="number"
+                  step="1"
+                  min="10"
+                  max="120"
+                  value={ageStr}
+                  onChange={(e) => setAgeStr(e.target.value)}
+                  className="w-full h-12 mt-1 px-3.5 border border-[#dfe6e1] rounded-[14px] font-medium text-[15px] text-[#22332d] bg-white focus:outline-none focus:border-[#7c9a7e]"
+                />
+              </label>
+              <label className="text-[13px] font-semibold text-[#22332d] block">
+                Target (kg)
+                <input
+                  type="number"
+                  step="0.5"
+                  min="20"
+                  max="300"
+                  value={targetWeightStr}
+                  onChange={(e) => setTargetWeightStr(e.target.value)}
+                  placeholder="optional"
+                  className={`w-full h-12 mt-1 px-3.5 border rounded-[14px] font-medium text-[15px] text-[#22332d] bg-white focus:outline-none ${
+                    targetWeightError ? "border-red-400 focus:border-red-500" : "border-[#dfe6e1] focus:border-[#7c9a7e]"
+                  }`}
+                />
+              </label>
+            </div>
+            {targetWeightError && (
+              <p className="text-[12px] text-red-600 font-medium mt-1.5">{targetWeightError}</p>
+            )}
+          </div>
+
+          {/* Card 2: Goal */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <b className="text-[16px] font-semibold text-[#22332d]">Goal</b>
+            <div className="flex gap-1.5 overflow-x-auto pb-1 mt-2.5">
+              {[
+                { key: "lose", label: "Lose weight" },
+                { key: "maintain", label: "Maintain" },
+                { key: "gain", label: "Gain weight" },
+              ].map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => setPrimaryGoal(g.key as any)}
+                  className={`py-2 px-3 rounded-[12px] text-[13px] font-semibold whitespace-nowrap border transition-all ${
+                    primaryGoal === g.key
+                      ? "bg-[#22332d] text-white border-[#22332d]"
+                      : "bg-white text-[#22332d] border-[#dfe6e1]"
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            {primaryGoal !== "maintain" && (
+              <>
+                <div className="text-[12px] font-semibold text-[#5b6b64] mt-3.5 mb-1.5">Pace</div>
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {[
+                    { key: "slow", label: "Slow" },
+                    { key: "steady", label: "Steady · Recommended" },
+                    { key: "faster", label: "Faster" },
+                  ].map((p) => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => setPace(p.key as any)}
+                      className={`py-2 px-3 rounded-[12px] text-[13px] font-semibold whitespace-nowrap border transition-all ${
+                        pace === p.key
+                          ? "bg-[#22332d] text-white border-[#22332d]"
+                          : "bg-white text-[#22332d] border-[#dfe6e1]"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[12px] text-[#5b6b64] mt-1.5">
+                  {pace === "slow"
+                    ? "Slow = about 0.25 kg per week"
+                    : pace === "faster"
+                    ? "Faster = about 0.75 kg per week"
+                    : "Steady = about 0.5 kg per week"}
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* Card 3: Activity Level */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <b className="text-[16px] font-semibold text-[#22332d]">Activity level</b>
+            <div className="flex flex-col gap-2 mt-2">
+              {[
+                { key: "sedentary", label: "Sedentary", desc: "Little or no exercise" },
+                { key: "lightly_active", label: "Light", desc: "1–3 days a week" },
+                { key: "moderately_active", label: "Moderate", desc: "3–5 days a week" },
+                { key: "very_active", label: "Very active", desc: "6–7 days a week" },
+              ].map((act) => {
+                const isSelected = activityLevel === act.key;
+                return (
+                  <div
+                    key={act.key}
+                    onClick={() => setActivityLevel(act.key as any)}
+                    className={`flex items-center justify-between p-3 rounded-[14px] cursor-pointer min-h-[56px] transition-all ${
+                      isSelected
+                        ? "border-2 border-[#22332d] bg-[#f8faf9]"
+                        : "border border-[#dfe6e1] bg-white hover:bg-[#faf9f6]"
+                    }`}
+                  >
+                    <div>
+                      <b className="text-[14px] font-semibold text-[#22332d]">{act.label}</b>
+                      <div className="text-[12px] text-[#5b6b64]">{act.desc}</div>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 border-[#22332d] flex-shrink-0 transition-colors ${
+                        isSelected ? "bg-[#22332d]" : "bg-white"
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 4: Recommended For You (Dark) */}
+          <div className="bg-[#22332d] text-white rounded-[16px] p-4 shadow-sm">
+            <div className="text-[11px] font-semibold tracking-[0.08em] text-[#b7cdb9] uppercase">
+              RECOMMENDED FOR YOU
+            </div>
+            <div className="text-[40px] font-bold text-white mt-1 leading-none">
+              {calculationResult?.target ? (
+                <>
+                  {calculationResult.target.toLocaleString()}{" "}
+                  <span className="text-[15px] font-medium text-[#b7cdb9]">kcal/day</span>
+                </>
+              ) : (
+                "—"
+              )}
+            </div>
+            <p className="text-[13px] text-[#b7cdb9] mt-1">
+              Based on your weight, height, age and activity
+            </p>
+            <div className="grid grid-cols-3 gap-2 mt-3.5">
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Carbs</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {calculationResult?.carbs ? `${calculationResult.carbs} g` : "—"}
+                </b>
+              </div>
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Protein</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {calculationResult?.protein ? `${calculationResult.protein} g` : "—"}
+                </b>
+              </div>
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Fats</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {calculationResult?.fats ? `${calculationResult.fats} g` : "—"}
+                </b>
+              </div>
+            </div>
+            <p className="text-[13px] text-[#b7cdb9] mt-3 leading-relaxed">
+              Resting burn {calculationResult?.bmr?.toLocaleString() || "—"} · With activity{" "}
+              {calculationResult?.tdee?.toLocaleString() || "—"}
+              {calculationResult?.dailyChange ? ` · Deficit −${calculationResult.dailyChange}` : ""}.
+              {calculationResult?.weeksToGoal ? ` About ${calculationResult.weeksToGoal} weeks to reach ${targetWeight || 65} kg.` : ""}
+            </p>
+          </div>
+          <p className="text-[12px] text-[#5b6b64]">Estimates only, not medical advice.</p>
+        </div>
+
+        {/* Mobile Sticky Bottom Save Bar */}
+        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#e6ebe7] px-4 py-3 flex items-center justify-between z-30 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
+          <div>
+            <div className="text-[12px] text-[#5b6b64]">New target</div>
+            <b className="text-[20px] font-bold text-[#22332d]">
+              {calculationResult?.target ? `${calculationResult.target.toLocaleString()} kcal` : "—"}
+            </b>
+          </div>
+          <button
+            type="button"
+            disabled={saving || !calculationResult?.target}
+            onClick={() => handleSave()}
+            className="h-12 px-5 rounded-[14px] bg-[#7c9a7e] hover:bg-[#6c886e] text-white font-semibold text-[15px] transition-colors disabled:opacity-50 flex items-center gap-2"
+          >
+            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Save goal</span>
+          </button>
+        </div>
+
+        {/* ---------------- DESKTOP VIEW (Kept 100% Intact - hidden md:flex flex-col) ---------------- */}
+        <div className="hidden md:flex flex-col">
         <header className="mb-6">
           <h1 className="text-[34px] sm:text-[36px] font-bold text-[#22332d] tracking-tight">
             Set up goals
@@ -854,6 +1125,7 @@ export default function GoalsPage() {
               )}
             </div>
           </div>
+        </div>
         </div>
       </main>
     </div>

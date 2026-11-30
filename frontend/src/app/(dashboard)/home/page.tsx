@@ -87,6 +87,7 @@ export default function DashboardHomePage() {
 
   // Search filter query
   const [searchQuery, setSearchQuery] = useState("");
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   // Modal State
   const [isAddFoodOpen, setIsAddFoodOpen] = useState(false);
@@ -97,6 +98,15 @@ export default function DashboardHomePage() {
 
   // Future dates strictly disallowed (only today and past allowed)
   const isTodayOrFuture = selectedDate >= todayStr;
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("action") === "add_food" || urlParams.get("openAdd") === "1") {
+        setIsAddFoodOpen(true);
+      }
+    }
+  }, []);
 
   const shiftDate = (days: number) => {
     const [y, m, d] = selectedDate.split("-").map(Number);
@@ -363,13 +373,74 @@ export default function DashboardHomePage() {
 
   return (
     <div className="min-h-screen bg-[#faf9f6] flex flex-col md:flex-row gap-6 p-4 sm:p-5 lg:p-6 text-[#22332d] selection:bg-[#7c9a7e]/20 selection:text-[#22332d]">
-      {/* Sidebar Navigation */}
-      <Navbar userFullName={profile?.full_name} />
+      {/* Sidebar Navigation (Desktop) & Bottom Tab Bar (Mobile) */}
+      <Navbar
+        userFullName={profile?.full_name}
+        onOpenAddFood={() => handleOpenAddFood("breakfast")}
+        onOpenScanMeal={() => handleOpenScanMeal("lunch")}
+      />
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 max-w-[1100px] flex flex-col gap-6 mx-auto w-full">
-        {/* Top Header Row (Search, Date Picker, Notifications, Action Buttons) */}
-        <header className="flex items-center gap-3 flex-wrap">
+      <main className="flex-1 min-w-0 max-w-[1100px] flex flex-col gap-4 md:gap-6 mx-auto w-full pb-24 md:pb-6">
+        {/* Mobile Header Row (matches MHome.dc.html) */}
+        <header className="md:hidden flex items-center justify-between pt-1">
+          <div>
+            <div className="text-[12px] text-[#5b6b64] font-medium">
+              {new Date().toLocaleDateString("en-US", { weekday: "long" })}
+            </div>
+            <h1 className="text-[24px] font-bold text-[#22332d] leading-tight">
+              {selectedDate === todayStr
+                ? `Today, ${new Date().toLocaleDateString("en-US", { day: "numeric", month: "short" })}`
+                : selectedDate}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMobileSearch((prev) => !prev)}
+              aria-label="Search food logs"
+              className="w-11 h-11 rounded-full border border-[#e3e9e5] bg-white flex items-center justify-center text-[#22332d] hover:bg-[#f6f9f7] active:scale-95 transition-all focus:outline-none focus:ring-1 focus:ring-[#7c9a7e]"
+            >
+              <Search className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Notifications"
+              className="w-11 h-11 rounded-full border border-[#e3e9e5] bg-white flex items-center justify-center text-[#22332d] hover:bg-[#f6f9f7] active:scale-95 transition-all focus:outline-none focus:ring-1 focus:ring-[#7c9a7e]"
+            >
+              <Bell className="w-5 h-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile Expandable Search Bar */}
+        {showMobileSearch && (
+          <div className="md:hidden">
+            <label className="flex items-center gap-2.5 h-12 px-4 bg-white rounded-2xl border border-[#dfe6e1] focus-within:border-[#7c9a7e] transition-colors">
+              <Search className="w-5 h-5 text-[#5b6b64] flex-shrink-0" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search food logs..."
+                autoFocus
+                className="w-full border-0 outline-none bg-transparent text-[14px] text-[#22332d] placeholder:text-[#5b6b64]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="text-xs text-[#5b6b64] hover:text-[#22332d]"
+                >
+                  Clear
+                </button>
+              )}
+            </label>
+          </div>
+        )}
+
+        {/* Desktop Top Header Row (Search, Date Picker, Notifications, Action Buttons - Kept 100% Intact) */}
+        <header className="hidden md:flex items-center gap-3 flex-wrap">
           {/* Search bar */}
           <label className="flex-1 min-w-[260px] flex items-center gap-2.5 h-12 px-4 bg-white rounded-full border border-[#e6ebe7] focus-within:border-[#7c9a7e] transition-colors cursor-text">
             <Search className="w-[18px] h-[18px] text-[#5b6b64] flex-shrink-0" aria-hidden="true" />
@@ -478,7 +549,7 @@ export default function DashboardHomePage() {
           </aside>
         )}
 
-        {/* Top Grid Row: Calories & Macros (1.6fr) + Bio-Metrics (1fr) */}
+        {/* Top Grid Row: Calories & Macros (1.6fr) + Bio-Metrics (1fr on desktop) */}
         <section className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6">
           <CaloriesAndMacrosCard
             calorieTarget={calorieTarget}
@@ -490,7 +561,9 @@ export default function DashboardHomePage() {
             exerciseCredit={exerciseCredit}
           />
 
-          <MetabolicOverviewCard profile={effectiveProfile} />
+          <div className="hidden lg:block">
+            <MetabolicOverviewCard profile={effectiveProfile} />
+          </div>
         </section>
 
         {/* Bottom Grid Row: Daily Calories Meals Breakdown (1.6fr) + Hydration & AI Suggestion (1fr) */}

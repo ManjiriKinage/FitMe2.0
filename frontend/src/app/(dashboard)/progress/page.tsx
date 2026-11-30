@@ -29,6 +29,7 @@ interface CalorieDayLog {
 export default function ProgressPage() {
   const router = useRouter();
   const weightInputRef = useRef<HTMLInputElement>(null);
+  const mobileWeightInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(true);
   const [savingWeight, setSavingWeight] = useState(false);
@@ -314,6 +315,344 @@ export default function ProgressPage() {
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 max-w-[1100px] flex flex-col p-0 sm:py-2 mx-auto w-full">
+        {/* ---------------- MOBILE VIEW (Matches MProgress.dc.html - md:hidden) ---------------- */}
+        <div className="md:hidden flex flex-col gap-3 pb-24">
+          {/* Mobile Header Row */}
+          <div className="flex items-center justify-between pt-1">
+            <div>
+              <div className="text-[12px] text-[#5b6b64]">Last 8 weeks</div>
+              <h1 className="text-[24px] font-bold text-[#22332d] leading-tight">Progress</h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                mobileWeightInputRef.current?.focus();
+                mobileWeightInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}
+              className="h-11 px-4 rounded-[14px] bg-[#7c9a7e] hover:bg-[#6c886e] text-white font-semibold text-[14px] transition-colors shadow-sm"
+            >
+              + Log weight
+            </button>
+          </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-[14px] bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div
+              role="status"
+              className="p-3.5 rounded-[14px] bg-[#eaf4fd] border border-[#cfe5f7] text-[#22332d] text-xs flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#7c9a7e] flex-shrink-0" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {/* 4 Stat Cards in 2x2 grid */}
+          <div className="grid grid-cols-2 gap-2.5 mt-1">
+            <div className="bg-white rounded-[16px] p-3.5 border border-[#e6ebe7] shadow-sm">
+              <div className="text-[12px] text-[#5b6b64]">Current</div>
+              <b className="text-[22px] font-bold text-[#22332d] block mt-0.5">{currentWeight} kg</b>
+            </div>
+            <div className="bg-white rounded-[16px] p-3.5 border border-[#e6ebe7] shadow-sm">
+              <div className="text-[12px] text-[#5b6b64]">Lost</div>
+              <b className="text-[22px] font-bold text-[#22332d] block mt-0.5">{lostSoFar} kg</b>
+            </div>
+            <div className="bg-white rounded-[16px] p-3.5 border border-[#e6ebe7] shadow-sm">
+              <div className="text-[12px] text-[#5b6b64]">To goal</div>
+              <b className="text-[22px] font-bold text-[#22332d] block mt-0.5">
+                {toGoal != null ? `${toGoal} kg` : "—"}
+              </b>
+            </div>
+            <div className="bg-white rounded-[16px] p-3.5 border border-[#e6ebe7] shadow-sm">
+              <div className="text-[12px] text-[#5b6b64]">Estimated</div>
+              <b className="text-[22px] font-bold text-[#22332d] block mt-0.5">{estimatedWeeks}</b>
+            </div>
+          </div>
+
+          {/* Card 1: Weight trend */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <div className="flex items-center justify-between mb-2">
+              <b className="text-[16px] font-semibold text-[#22332d]">Weight trend</b>
+              <span className="rounded-full bg-[#eaf1ec] px-3 py-1 text-xs font-semibold text-[#22332d]">
+                8 weeks
+              </span>
+            </div>
+
+            {weightChartLogs.length < 2 ? (
+              <div className="py-10 text-center text-[#5b6b64]">
+                <p className="text-[13px] font-medium">Log your weight weekly to see your trend.</p>
+              </div>
+            ) : (
+              <svg
+                viewBox="0 0 700 200"
+                width="100%"
+                role="img"
+                aria-label={`Weight trend over 8 weeks. Latest weight is ${currentWeight} kg.`}
+                className="overflow-visible mt-2"
+              >
+                {/* Dashed Target Weight Goal Line */}
+                {targetWeight != null && (
+                  <>
+                    <line
+                      x1="20"
+                      y1="160"
+                      x2="680"
+                      y2="160"
+                      stroke="#7c9a7e"
+                      strokeWidth="2"
+                      strokeDasharray="6 6"
+                    />
+                    <text x="680" y="150" textAnchor="end" fontSize="16" fill="#5b6b64">
+                      Goal {targetWeight} kg
+                    </text>
+                  </>
+                )}
+
+                {/* Polyline & Points */}
+                {(() => {
+                  const minW = Math.min(...weightChartLogs.map((l) => l.weight_kg), targetWeight || currentWeight) - 1;
+                  const maxW = Math.max(...weightChartLogs.map((l) => l.weight_kg)) + 1;
+                  const range = Math.max(2, maxW - minW);
+
+                  const points = weightChartLogs.map((log, idx) => {
+                    const x = 30 + (idx / Math.max(1, weightChartLogs.length - 1)) * 640;
+                    const y = 30 + ((maxW - log.weight_kg) / range) * 110;
+                    return { x, y, weight: log.weight_kg, date: log.logged_on };
+                  });
+
+                  const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
+
+                  return (
+                    <>
+                      <polyline
+                        fill="none"
+                        stroke="#22332d"
+                        strokeWidth="4"
+                        points={polylinePoints}
+                      />
+                      {points.slice(0, -1).map((p, i) => (
+                        <circle key={i} cx={p.x} cy={p.y} r="5" fill="#22332d" />
+                      ))}
+                      {points.length > 0 && (
+                        <g>
+                          <circle
+                            cx={points[points.length - 1].x}
+                            cy={points[points.length - 1].y}
+                            r="9"
+                            fill="#7c9a7e"
+                          />
+                          <text
+                            x={points[points.length - 1].x}
+                            y={points[points.length - 1].y - 14}
+                            textAnchor="middle"
+                            fontSize="16"
+                            fontWeight="700"
+                            fill="#22332d"
+                          >
+                            {points[points.length - 1].weight} kg
+                          </text>
+                        </g>
+                      )}
+                    </>
+                  );
+                })()}
+              </svg>
+            )}
+          </div>
+
+          {/* Card 2: Log today's weight */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <b className="text-[16px] font-semibold text-[#22332d]">Log today&apos;s weight</b>
+            <form onSubmit={handleSaveWeight} className="flex flex-col gap-3 mt-2.5">
+              <div className="flex gap-2.5">
+                <label className="flex-1 text-[13px] font-semibold text-[#22332d] block">
+                  Weight (kg)
+                  <input
+                    ref={mobileWeightInputRef}
+                    type="number"
+                    step="0.1"
+                    min="20"
+                    max="300"
+                    required
+                    value={inputWeight}
+                    onChange={(e) => setInputWeight(e.target.value)}
+                    className="w-full h-12 mt-1 px-3.5 border border-[#dfe6e1] rounded-[14px] font-medium text-[15px] text-[#22332d] bg-white focus:outline-none focus:border-[#7c9a7e]"
+                  />
+                </label>
+                <label className="flex-1 text-[13px] font-semibold text-[#22332d] block">
+                  Date
+                  <input
+                    type="date"
+                    max={todayStr}
+                    required
+                    value={inputDate}
+                    onChange={(e) => setInputDate(e.target.value)}
+                    className="w-full h-12 mt-1 px-3.5 border border-[#dfe6e1] rounded-[14px] font-medium text-[14px] text-[#22332d] bg-white focus:outline-none focus:border-[#7c9a7e]"
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={savingWeight}
+                className="w-full h-12 rounded-[14px] bg-[#22332d] hover:bg-[#182420] text-white font-semibold text-[15px] transition-colors disabled:opacity-50 flex items-center justify-center gap-2 mt-1"
+              >
+                {savingWeight && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Save weight</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Card 3: Calorie trend */}
+          <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+            <div className="flex items-center justify-between mb-1">
+              <b className="text-[16px] font-semibold text-[#22332d]">Calorie trend</b>
+              <span className="rounded-full bg-[#eaf1ec] px-3 py-1 text-xs font-semibold text-[#22332d]">
+                14 days
+              </span>
+            </div>
+            <p className="text-[12px] text-[#5b6b64] mt-0.5">Steady bars mean good consistency</p>
+
+            <svg
+              viewBox="0 0 700 235"
+              width="100%"
+              role="img"
+              aria-label={`Calories eaten per day over 14 days against a ${dailyTargetKcal} kcal goal`}
+              className="mt-2"
+            >
+              <line x1="0" y1="200" x2="700" y2="200" stroke="#e6ebe7" />
+
+              {/* 14 Bar Slots */}
+              {calorieChartDays.map((bar, i) => {
+                const barWidth = 32;
+                const x = 10 + i * 47;
+                const maxChartCals = Math.max(dailyTargetKcal * 1.3, 2400);
+
+                if (bar.calories <= 0) return null;
+
+                const barHeight = Math.min(180, (bar.calories / maxChartCals) * 190);
+                const y = 200 - barHeight;
+
+                let fillColor = "#22332d";
+                if (bar.isToday) {
+                  fillColor = "#7c9a7e";
+                } else if (bar.status === "over_target") {
+                  fillColor = "#cfdcd2";
+                }
+
+                return (
+                  <rect
+                    key={bar.date}
+                    x={x}
+                    y={y}
+                    width={barWidth}
+                    height={barHeight}
+                    rx="6"
+                    fill={fillColor}
+                  />
+                );
+              })}
+
+              {/* Dashed Goal Line */}
+              {(() => {
+                const maxChartCals = Math.max(dailyTargetKcal * 1.3, 2400);
+                const goalY = 200 - (dailyTargetKcal / maxChartCals) * 190;
+                return (
+                  <>
+                    <line
+                      x1="0"
+                      y1={goalY}
+                      x2="700"
+                      y2={goalY}
+                      stroke="#7c9a7e"
+                      strokeWidth="3"
+                      strokeDasharray="8 8"
+                    />
+                    <text
+                      x="696"
+                      y={goalY - 8}
+                      textAnchor="end"
+                      fontSize="18"
+                      fill="#5b6b64"
+                    >
+                      Goal {dailyTargetKcal.toLocaleString()}
+                    </text>
+                  </>
+                );
+              })()}
+            </svg>
+            <p className="text-[12px] text-[#5b6b64] mt-2">
+              Dark: on target · Light: over · Green: today
+            </p>
+          </div>
+
+          {/* Card 4: Consistency (Dark) */}
+          <div className="bg-[#22332d] text-white rounded-[16px] p-4 shadow-sm">
+            <div className="text-[11px] font-semibold tracking-[0.08em] text-[#b7cdb9] uppercase">
+              CONSISTENCY
+            </div>
+            <div className="text-[26px] font-bold text-white mt-1 mb-3">
+              {streak}-day streak
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">On target</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {onTargetStats.onTargetDays} of {onTargetStats.totalDays}
+                </b>
+              </div>
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Avg calories</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {averageStats.avgCalories.toLocaleString()}
+                </b>
+              </div>
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Avg protein</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {averageStats.avgProtein} g
+                </b>
+              </div>
+              <div className="bg-[#2d4238] rounded-[12px] p-2.5 text-center">
+                <small className="block text-[11px] text-[#b7cdb9]">Logged</small>
+                <b className="text-[16px] font-bold text-white block mt-0.5">
+                  {averageStats.loggedDaysCount} of 14
+                </b>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 5: Goal progress */}
+          {targetWeight != null && (
+            <div className="bg-white rounded-[16px] p-4 border border-[#e6ebe7] shadow-sm">
+              <b className="text-[16px] font-semibold text-[#22332d]">Goal progress</b>
+              <div className="text-[20px] font-bold text-[#22332d] mt-1.5 mb-2.5">
+                {lostSoFar} kg lost · {toGoal} kg to go
+              </div>
+              <div className="h-2 rounded-full bg-[#e9eeea] overflow-hidden mb-2">
+                <div
+                  className="h-full bg-[#7c9a7e] rounded-full transition-all duration-500"
+                  style={{ width: `${goalProgressPercent}%` }}
+                />
+              </div>
+              <div className="flex justify-between items-center text-[12px] text-[#5b6b64]">
+                <span>{startingWeight} start</span>
+                <span>{currentWeight} now</span>
+                <span>{targetWeight} goal</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ---------------- DESKTOP VIEW (Kept 100% Intact - hidden md:flex flex-col) ---------------- */}
+        <div className="hidden md:flex flex-col">
         {/* 1. Header Row */}
         <header className="flex items-center justify-between gap-4 flex-wrap mb-6">
           <div>
@@ -830,6 +1169,7 @@ export default function ProgressPage() {
               </section>
             )}
           </div>
+        </div>
         </div>
       </main>
     </div>

@@ -38,7 +38,7 @@ export default function LandingPage() {
 
   return (
     <main className="min-h-screen bg-[#faf9f6] flex flex-col justify-between selection:bg-[#7c9a7e]/20 selection:text-[#22332d]">
-      <div className="max-w-[1280px] w-full min-h-screen mx-auto px-6 sm:px-12 lg:px-20 py-7 flex flex-col justify-between">
+      <div className="max-w-[1280px] w-full min-h-screen mx-auto px-4 py-6 sm:px-12 lg:px-20 sm:py-7 flex flex-col justify-between">
         <LandingNavbar />
         <LandingHero />
         <LandingFeatureCards />

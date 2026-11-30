@@ -317,16 +317,19 @@ export default function FoodLogForm({
       role="dialog"
       aria-modal="true"
       aria-labelledby="estimator-title"
-      className="fixed inset-0 z-50 bg-[#22332d]/40 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#22332d]/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
     >
-      <div className="bg-white rounded-[28px] max-w-[720px] w-full shadow-2xl overflow-hidden my-auto border border-[#dfe6e1]/40 flex flex-col animate-fade-in">
+      <div className="bg-white rounded-t-[28px] sm:rounded-[28px] max-w-[720px] w-full max-h-[92vh] sm:max-h-none overflow-y-auto sm:overflow-visible shadow-2xl border border-[#dfe6e1]/40 flex flex-col animate-fade-in">
+        {/* Mobile Drag Indicator Pill (sm:hidden) */}
+        <div className="w-10 h-1 rounded-full bg-[#d5ddd8] mx-auto mt-2.5 mb-1 sm:hidden flex-shrink-0" />
+
         {/* Header */}
-        <div className="flex items-center gap-3.5 px-7 py-6 border-b border-[#eef1ee]">
+        <div className="flex items-center gap-3.5 px-5 sm:px-7 py-4 sm:py-6 border-b border-[#eef1ee]">
           <div className="flex-1">
-            <h2 id="estimator-title" className="text-[22px] font-bold text-[#22332d] leading-tight m-0">
-              AI Food Estimator
+            <h2 id="estimator-title" className="text-[20px] sm:text-[22px] font-bold text-[#22332d] leading-tight m-0">
+              Add food
             </h2>
-            <p className="text-[14px] text-[#5b6b64] mt-0.5">
+            <p className="text-[13px] sm:text-[14px] text-[#5b6b64] mt-0.5">
               Nutrition estimates for Indian foods
             </p>
           </div>
@@ -335,7 +338,7 @@ export default function FoodLogForm({
             <button
               type="button"
               onClick={onSwitchToScan}
-              className="rounded-full bg-[#eaf1ec] px-3.5 py-1.5 text-xs font-semibold text-[#22332d] hover:bg-[#dfe6e1] transition-colors focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]"
+              className="hidden sm:inline-flex rounded-full bg-[#eaf1ec] px-3.5 py-1.5 text-xs font-semibold text-[#22332d] hover:bg-[#dfe6e1] transition-colors focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]"
             >
               Scan plate
             </button>
@@ -352,13 +355,13 @@ export default function FoodLogForm({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 sm:px-7 sm:py-6 flex flex-col">
+        <div className="p-5 sm:px-7 sm:py-6 flex flex-col">
           {/* Meal Segmented Tabs */}
           <div>
             <label className="block text-[13px] font-semibold text-[#3a4a43] mb-1.5">
               Meal
             </label>
-            <div className="flex gap-2" role="radiogroup" aria-label="Meal type">
+            <div className="flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="Meal type">
               {mealOptions.map((opt) => {
                 const isSelected = mealType === opt.key;
                 return (
@@ -368,7 +371,7 @@ export default function FoodLogForm({
                     role="radio"
                     aria-checked={isSelected}
                     onClick={() => setMealType(opt.key)}
-                    className={`flex-1 text-center py-3 px-2 rounded-[14px] border text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${
+                    className={`flex-1 min-w-[76px] text-center py-2.5 sm:py-3 px-2 rounded-[14px] border text-[13px] sm:text-[14px] font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-[#7c9a7e] ${
                       isSelected
                         ? "bg-[#22332d] text-white border-[#22332d]"
                         : "bg-white text-[#22332d] border-[#dfe6e1] hover:bg-[#faf9f6]"
@@ -382,14 +385,62 @@ export default function FoodLogForm({
           </div>
 
           {/* Search / Describe Input */}
-          <div ref={searchContainerRef} className="relative mt-5">
+          <div ref={searchContainerRef} className="relative mt-4 sm:mt-5">
             <label
               htmlFor="estimator-query-input"
               className="block text-[13px] font-semibold text-[#3a4a43] mb-1.5"
             >
               Describe what you ate
             </label>
-            <div className="flex gap-2.5 items-stretch">
+
+            {/* Mobile Layout (matches MAddFood.dc.html) */}
+            <div className="sm:hidden flex flex-col gap-2.5">
+              <div className="flex gap-2 items-center">
+                <input
+                  id="estimator-query-input-mobile"
+                  type="text"
+                  value={query}
+                  onChange={(e) => handleQueryChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleEstimate();
+                    }
+                  }}
+                  placeholder="e.g. 2 big bajra bhakri"
+                  className="flex-1 h-[48px] px-4 rounded-[14px] border border-[#dfe6e1] bg-white text-[15px] font-medium text-[#22332d] placeholder:text-[#5b6b64]/50 focus:border-[#7c9a7e] focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]/20 transition-all"
+                />
+                {onSwitchToScan && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToScan}
+                    aria-label="Scan plate with camera"
+                    className="w-12 h-12 rounded-[14px] bg-[#eaf1ec] hover:bg-[#dfe6e1] text-[#22332d] flex items-center justify-center flex-shrink-0 transition-colors focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]"
+                  >
+                    <Search className="hidden" />
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                      <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleEstimate()}
+                disabled={isEstimating || !query.trim()}
+                className="w-full h-[48px] rounded-[14px] bg-[#7c9a7e] hover:bg-[#6e8a70] text-white font-semibold text-[15px] flex items-center justify-center transition-colors disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]/40"
+              >
+                {isEstimating ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-white" />
+                ) : (
+                  <span>Estimate</span>
+                )}
+              </button>
+            </div>
+
+            {/* Desktop Layout (Kept 100% Intact) */}
+            <div className="hidden sm:flex gap-2.5 items-stretch">
               <input
                 id="estimator-query-input"
                 type="text"
@@ -505,7 +556,7 @@ export default function FoodLogForm({
               </div>
 
               {/* 3 Editable Inputs (Food, Quantity, Serving unit) */}
-              <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr] gap-3 mt-4">
+              <div className="grid grid-cols-[2fr_1fr] sm:grid-cols-[2fr_1fr_1fr] gap-2.5 sm:gap-3 mt-4">
                 <div>
                   <label
                     htmlFor="edit-food-name"
@@ -541,7 +592,7 @@ export default function FoodLogForm({
                   />
                 </div>
 
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label
                     htmlFor="edit-serving-unit"
                     className="block text-[13px] font-semibold text-[#3a4a43]"
@@ -576,11 +627,11 @@ export default function FoodLogForm({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex gap-3 px-7 py-5 border-t border-[#eef1ee] bg-white">
+        <div className="flex gap-3 px-5 sm:px-7 py-4 sm:py-5 border-t border-[#eef1ee] bg-white sticky bottom-0 sm:static">
           <button
             type="button"
             onClick={onClose}
-            className="h-[52px] px-6 rounded-full border border-[#dfe6e1] bg-white hover:bg-[#faf9f6] text-[#22332d] font-semibold text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]"
+            className="hidden sm:inline-flex h-[52px] px-6 rounded-full border border-[#dfe6e1] bg-white hover:bg-[#faf9f6] text-[#22332d] font-semibold text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-[#7c9a7e]"
           >
             Cancel
           </button>
@@ -589,7 +640,7 @@ export default function FoodLogForm({
               type="button"
               onClick={handleSaveToLog}
               disabled={isSaving || !editFoodName.trim()}
-              className="flex-1 h-[52px] rounded-full bg-[#22332d] hover:bg-[#182420] text-white font-semibold text-[15px] flex items-center justify-center gap-2 transition-colors disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#22332d]/40"
+              className="w-full sm:flex-1 h-12 sm:h-[52px] rounded-[14px] sm:rounded-full bg-[#22332d] hover:bg-[#182420] text-white font-semibold text-[15px] flex items-center justify-center gap-2 transition-colors disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#22332d]/40"
             >
               {isSaving ? (
                 <>
